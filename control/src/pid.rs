@@ -35,6 +35,11 @@ impl Pid {
 
         output.clamp(self.out_min, self.out_max)
     }
+
+    pub fn reset(&mut self) {
+        self.integral = 0.0;
+        self.prev_measurement = None;
+    }
 }
 
 #[cfg(test)]

@@ -1,3 +1,20 @@
+use crate::pid::Pid;
+
+const BATTERY_MIN_VOLTS: f32 = 9.0;
+const BATTERY_MAX_VOLTS: f32 = 16.0;
+const CONDENSATION_VOLTS: f32 = 2.0;
+const CONDENSATION_SECS: f32 = 5.0;
+const RAMP_START_VOLTS: f32 = 8.5;
+const RAMP_VOLTS_PER_SEC: f32 = 0.4;
+const RAMP_MAX_VOLTS: f32 = 13.0;
+const RAMP_TIMEOUT_SECS: f32 = 30.0;
+const TARGET_RI_OHMS: f32 = 300.0;
+const CLOSED_LOOP_VOLTS: f32 = 7.5;
+const KP: f32 = 0.02;
+const KI: f32 = 0.01;
+const KD: f32 = 0.0;
+const MAX_CORRECTION_VOLTS: f32 = 4.0;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Fault {
     Battery,
@@ -22,7 +39,7 @@ pub struct Input {
 }
 
 fn check(input: &Input) -> Option<Fault> {
-    if !(9.0..=16.0).contains(&input.battery_volts) {
+    if !(BATTERY_MIN_VOLTS..=BATTERY_MAX_VOLTS).contains(&input.battery_volts) {
         return Some(Fault::Battery);
     }
 
@@ -36,6 +53,7 @@ fn check(input: &Input) -> Option<Fault> {
 pub struct Heater {
     state: State,
     elapsed: f32,
+    pid: Pid,
 }
 
 impl Heater {
@@ -43,6 +61,7 @@ impl Heater {
         Self {
             state: State::Off,
             elapsed: 0.0,
+            pid: Pid::new(KP, KI, KD, -MAX_CORRECTION_VOLTS, MAX_CORRECTION_VOLTS),
         }
     }
 
@@ -69,31 +88,35 @@ impl Heater {
             State::Off => {
                 self.state = State::Condensation;
                 self.elapsed = 0.0;
-                2.0
+                CONDENSATION_VOLTS
             }
             State::Condensation => {
                 self.elapsed += dt;
-                if self.elapsed >= 5.0 {
+                if self.elapsed >= CONDENSATION_SECS {
                     self.state = State::Ramp;
                     self.elapsed = 0.0;
-                    8.5
+                    RAMP_START_VOLTS
                 } else {
-                    2.0
+                    CONDENSATION_VOLTS
                 }
             }
             State::Ramp => {
                 self.elapsed += dt;
-                if input.ri_ohms <= 300.0 {
+                if input.ri_ohms <= TARGET_RI_OHMS {
+                    self.pid.reset();
                     self.state = State::ClosedLoop;
-                    7.5
-                } else if self.elapsed >= 30.0 {
+                    CLOSED_LOOP_VOLTS
+                } else if self.elapsed >= RAMP_TIMEOUT_SECS {
                     self.state = State::Fault(Fault::Timeout);
                     0.0
                 } else {
-                    (8.5 + 0.4 * self.elapsed).min(13.0)
+                    (RAMP_START_VOLTS + RAMP_VOLTS_PER_SEC * self.elapsed).min(RAMP_MAX_VOLTS)
                 }
             }
-            State::ClosedLoop => 7.5,
+            State::ClosedLoop => {
+                let correction = self.pid.update(-TARGET_RI_OHMS, -input.ri_ohms, dt);
+                CLOSED_LOOP_VOLTS + correction
+            }
             State::Fault(_) => 0.0,
         }
     }
@@ -201,7 +224,9 @@ mod tests {
         assert_close(heater.update(input(12.0, HOT), 1.0), 7.5);
         assert_eq!(heater.state(), State::ClosedLoop);
 
-        assert_close(run(&mut heater, 100), 7.5);
+        for _ in 0..100 {
+            assert_close(heater.update(input(12.0, HOT), 1.0), 7.5);
+        }
         assert_eq!(heater.state(), State::ClosedLoop);
     }
 
@@ -260,5 +285,16 @@ mod tests {
 
         run(&mut heater, 1);
         assert_eq!(heater.state(), State::Ramp);
+    }
+
+    #[test]
+    fn closed_loop_corrects_toward_target() {
+        for (ri, expected) in [(350.0, 9.0), (250.0, 6.0)] {
+            let mut heater = Heater::new();
+            run(&mut heater, 6);
+            heater.update(input(12.0, HOT), 1.0);
+
+            assert_close(heater.update(input(12.0, ri), 1.0), expected);
+        }
     }
 }
