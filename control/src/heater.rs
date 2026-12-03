@@ -50,6 +50,21 @@ fn check(input: &Input) -> Option<Fault> {
     None
 }
 
+pub fn duty(effective_volts: f32, battery_volts: f32) -> f32 {
+    if !effective_volts.is_finite()
+        || effective_volts <= 0.0
+        || !battery_volts.is_finite()
+        || battery_volts <= 0.0
+    {
+        return 0.0;
+    }
+
+    let x = effective_volts / battery_volts;
+    let duty = x * x;
+
+    duty.clamp(0.0, 1.0)
+}
+
 pub struct Heater {
     state: State,
     elapsed: f32,
@@ -296,5 +311,10 @@ mod tests {
 
             assert_close(heater.update(input(12.0, ri), 1.0), expected);
         }
+    }
+
+    #[test]
+    fn duty_scales_with_voltage_squared() {
+        assert_close(duty(6.0, 12.0), 0.25);
     }
 }
