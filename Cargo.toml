@@ -1,0 +1,7 @@
+[workspace]
+members = ["control", "firmware"]
+default-members = ["control"]
+resolver = "2"
+
+[profile.release]
+debug = 2
