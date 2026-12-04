@@ -46,7 +46,7 @@ pub struct Input {
 }
 
 fn check(input: &Input) -> Option<Fault> {
-    if !(BATTERY_MIN_VOLTS..=BATTERY_MAX_VOLTS).contains(&input.battery_volts) {
+    if !battery_ok(input.battery_volts) {
         return Some(Fault::Battery);
     }
 
@@ -55,6 +55,10 @@ fn check(input: &Input) -> Option<Fault> {
     }
 
     None
+}
+
+pub fn battery_ok(volts: f32) -> bool {
+    (BATTERY_MIN_VOLTS..=BATTERY_MAX_VOLTS).contains(&volts)
 }
 
 pub fn duty(effective_volts: f32, battery_volts: f32) -> f32 {
