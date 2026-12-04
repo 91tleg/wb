@@ -14,6 +14,7 @@ async fn main(spawner: Spawner) {
     info!("boot");
     let board = board::Board::init();
 
-    spawner
-        .spawn(tasks::heater::run(board.heater_pwm, board.heater_adc, board.heater_sense).unwrap());
+    spawner.spawn(
+        tasks::controller::run(board.heater_pwm, board.heater_adc, board.heater_sense).unwrap(),
+    );
 }
