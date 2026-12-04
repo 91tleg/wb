@@ -1,4 +1,4 @@
-use crate::board::{HeaterAdc, HeaterPwm, HeaterSensePin};
+use crate::board::{HeaterAdc, HeaterPwm, HeaterSensePin, Watchdog};
 use control::controller::{Controller, Readings};
 use defmt::{Debug2Format, info};
 use embassy_time::{Duration, Ticker};
@@ -8,7 +8,7 @@ const DT_SECS: f32 = 0.001;
 const TICKS_PER_LOG: u32 = 1000;
 
 #[embassy_executor::task]
-pub async fn run(mut pwm: HeaterPwm, _adc: HeaterAdc, _sense: HeaterSensePin) {
+pub async fn run(mut pwm: HeaterPwm, _adc: HeaterAdc, _sense: HeaterSensePin, mut wdt: Watchdog) {
     let mut controller = Controller::new();
     let mut ticker = Ticker::every(Duration::from_millis(PERIOD_MS));
     let mut ticks: u32 = 0;
@@ -16,6 +16,8 @@ pub async fn run(mut pwm: HeaterPwm, _adc: HeaterAdc, _sense: HeaterSensePin) {
     let mut ch = pwm.ch1();
     ch.set_duty_cycle_fully_off();
     ch.enable();
+
+    wdt.unleash();
 
     loop {
         let ri_ohms = if ticks < 10_000 { 1000.0 } else { 300.0 };
@@ -39,5 +41,6 @@ pub async fn run(mut pwm: HeaterPwm, _adc: HeaterAdc, _sense: HeaterSensePin) {
         }
         ticks = ticks.wrapping_add(1);
         ticker.next().await;
+        wdt.pet();
     }
 }
