@@ -2,3 +2,4 @@
 pub mod heater;
 pub mod lambda;
 pub mod pid;
+pub mod pump;
