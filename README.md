@@ -18,6 +18,8 @@ A wideband oxygen sensor controller for the Bosch LSU 4.9, written in Rust with 
 | Board | ST Nucleo-H753ZI |
 | Sensor | Bosch LSU 4.9 |
 
+[Bosch LSU 4.9 datasheet](https://www.bosch-motorsport.com/content/downloads/Raceparts/Resources/pdf/Data%20Sheet_69034379_Lambda_Sensor_LSU_4.9.pdf)
+
 ## Setup
 
 ```sh
