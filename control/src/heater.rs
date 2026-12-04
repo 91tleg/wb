@@ -1,8 +1,8 @@
 use crate::pid::Pid;
 
-const BATTERY_MIN_VOLTS: f32 = 9.0;
-const BATTERY_MAX_VOLTS: f32 = 16.0;
-const CONDENSATION_VOLTS: f32 = 2.0;
+const BATTERY_MIN_VOLTS: f32 = 10.8;
+const BATTERY_MAX_VOLTS: f32 = 16.5;
+const CONDENSATION_VOLTS: f32 = 1.5;
 const CONDENSATION_SECS: f32 = 5.0;
 const RAMP_START_VOLTS: f32 = 8.5;
 const RAMP_VOLTS_PER_SEC: f32 = 0.4;
@@ -14,12 +14,18 @@ const KP: f32 = 0.02;
 const KI: f32 = 0.01;
 const KD: f32 = 0.0;
 const MAX_CORRECTION_VOLTS: f32 = 4.0;
+const OVERHEAT_RI_OHMS: f32 = 200.0;
+const OVERHEAT_SECS: f32 = 1.0;
+const LOST_HEAT_RI_OHMS: f32 = 450.0;
+const LOST_HEAT_SECS: f32 = 5.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Fault {
     Battery,
     BadSensor,
     Timeout,
+    Overheat,
+    LostHeat,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -43,7 +49,7 @@ fn check(input: &Input) -> Option<Fault> {
         return Some(Fault::Battery);
     }
 
-    if input.ri_ohms.is_nan() || input.ri_ohms <= 0.0 {
+    if !input.ri_ohms.is_finite() || input.ri_ohms <= 0.0 {
         return Some(Fault::BadSensor);
     }
 
@@ -68,6 +74,8 @@ pub fn duty(effective_volts: f32, battery_volts: f32) -> f32 {
 pub struct Heater {
     state: State,
     elapsed: f32,
+    overheat_secs: f32,
+    lost_heat_secs: f32,
     pid: Pid,
 }
 
@@ -76,6 +84,8 @@ impl Heater {
         Self {
             state: State::Off,
             elapsed: 0.0,
+            overheat_secs: 0.0,
+            lost_heat_secs: 0.0,
             pid: Pid::new(KP, KI, KD, -MAX_CORRECTION_VOLTS, MAX_CORRECTION_VOLTS),
         }
     }
@@ -119,6 +129,8 @@ impl Heater {
                 self.elapsed += dt;
                 if input.ri_ohms <= TARGET_RI_OHMS {
                     self.pid.reset();
+                    self.overheat_secs = 0.0;
+                    self.lost_heat_secs = 0.0;
                     self.state = State::ClosedLoop;
                     CLOSED_LOOP_VOLTS
                 } else if self.elapsed >= RAMP_TIMEOUT_SECS {
@@ -129,8 +141,28 @@ impl Heater {
                 }
             }
             State::ClosedLoop => {
-                let correction = self.pid.update(-TARGET_RI_OHMS, -input.ri_ohms, dt);
-                CLOSED_LOOP_VOLTS + correction
+                if input.ri_ohms < OVERHEAT_RI_OHMS {
+                    self.overheat_secs += dt;
+                } else {
+                    self.overheat_secs = 0.0;
+                }
+
+                if input.ri_ohms > LOST_HEAT_RI_OHMS {
+                    self.lost_heat_secs += dt;
+                } else {
+                    self.lost_heat_secs = 0.0;
+                }
+
+                if self.overheat_secs >= OVERHEAT_SECS {
+                    self.state = State::Fault(Fault::Overheat);
+                    0.0
+                } else if self.lost_heat_secs >= LOST_HEAT_SECS {
+                    self.state = State::Fault(Fault::LostHeat);
+                    0.0
+                } else {
+                    let correction = self.pid.update(-TARGET_RI_OHMS, -input.ri_ohms, dt);
+                    CLOSED_LOOP_VOLTS + correction
+                }
             }
             State::Fault(_) => 0.0,
         }
@@ -178,20 +210,20 @@ mod tests {
     #[test]
     fn check_accepts_good_input() {
         assert_eq!(check(&input(12.0, COLD)), None);
-        assert_eq!(check(&input(9.0, COLD)), None);
-        assert_eq!(check(&input(16.0, COLD)), None);
+        assert_eq!(check(&input(10.8, COLD)), None);
+        assert_eq!(check(&input(16.5, COLD)), None);
     }
 
     #[test]
     fn check_rejects_bad_battery() {
-        for volts in [8.9, 16.1, f32::NAN] {
+        for volts in [10.7, 16.6, f32::NAN] {
             assert_eq!(check(&input(volts, COLD)), Some(Fault::Battery));
         }
     }
 
     #[test]
     fn check_rejects_bad_sensor() {
-        for ri in [0.0, -1.0, f32::NAN] {
+        for ri in [0.0, -1.0, f32::NAN, f32::INFINITY] {
             assert_eq!(check(&input(12.0, ri)), Some(Fault::BadSensor));
         }
     }
@@ -210,10 +242,10 @@ mod tests {
     fn follows_warm_up_example() {
         let mut heater = Heater::new();
 
-        assert_close(run(&mut heater, 1), 2.0);
+        assert_close(run(&mut heater, 1), 1.5);
         assert_eq!(heater.state(), State::Condensation);
 
-        assert_close(run(&mut heater, 4), 2.0);
+        assert_close(run(&mut heater, 4), 1.5);
         assert_eq!(heater.state(), State::Condensation);
 
         assert_close(run(&mut heater, 1), 8.5);
@@ -285,7 +317,7 @@ mod tests {
         assert_close(heater.update(disabled(), 1.0), 0.0);
         assert_eq!(heater.state(), State::Off);
 
-        assert_close(run(&mut heater, 1), 2.0);
+        assert_close(run(&mut heater, 1), 1.5);
         assert_eq!(heater.state(), State::Condensation);
     }
 
@@ -316,5 +348,87 @@ mod tests {
     #[test]
     fn duty_scales_with_voltage_squared() {
         assert_close(duty(6.0, 12.0), 0.25);
+    }
+
+    fn closed_loop() -> Heater {
+        let mut heater = Heater::new();
+        run(&mut heater, 6);
+        heater.update(input(12.0, HOT), 1.0);
+        assert_eq!(heater.state(), State::ClosedLoop);
+        heater
+    }
+
+    fn feed(heater: &mut Heater, ri_ohms: f32, calls: u32, dt: f32) -> f32 {
+        let mut volts = 0.0;
+        for _ in 0..calls {
+            volts = heater.update(input(12.0, ri_ohms), dt);
+        }
+        volts
+    }
+
+    #[test]
+    fn lost_heat_trips_after_five_seconds() {
+        let mut heater = closed_loop();
+
+        feed(&mut heater, 500.0, 4, 1.0);
+        assert_eq!(heater.state(), State::ClosedLoop);
+
+        assert_close(feed(&mut heater, 500.0, 1, 1.0), 0.0);
+        assert_eq!(heater.state(), State::Fault(Fault::LostHeat));
+    }
+
+    #[test]
+    fn lost_heat_timer_restarts_on_recovery() {
+        let mut heater = closed_loop();
+
+        feed(&mut heater, 500.0, 4, 1.0);
+        feed(&mut heater, HOT, 1, 1.0);
+        feed(&mut heater, 500.0, 4, 1.0);
+
+        assert_eq!(heater.state(), State::ClosedLoop);
+    }
+
+    #[test]
+    fn overheat_trips_after_one_second() {
+        let mut heater = closed_loop();
+
+        feed(&mut heater, 150.0, 1, 0.5);
+        assert_eq!(heater.state(), State::ClosedLoop);
+
+        assert_close(feed(&mut heater, 150.0, 1, 0.5), 0.0);
+        assert_eq!(heater.state(), State::Fault(Fault::Overheat));
+    }
+
+    #[test]
+    fn overheat_timer_restarts_on_recovery() {
+        let mut heater = closed_loop();
+
+        feed(&mut heater, 150.0, 1, 0.5);
+        feed(&mut heater, HOT, 1, 0.5);
+        feed(&mut heater, 150.0, 1, 0.5);
+
+        assert_eq!(heater.state(), State::ClosedLoop);
+    }
+
+    #[test]
+    fn protection_timers_restart_on_reentry() {
+        let mut heater = closed_loop();
+        feed(&mut heater, 500.0, 4, 1.0);
+        heater.update(disabled(), 1.0);
+
+        run(&mut heater, 6);
+        feed(&mut heater, HOT, 1, 1.0);
+        feed(&mut heater, 500.0, 4, 1.0);
+
+        assert_eq!(heater.state(), State::ClosedLoop);
+    }
+
+    #[test]
+    fn infinite_ri_is_a_sensor_fault() {
+        let mut heater = closed_loop();
+
+        feed(&mut heater, f32::INFINITY, 1, 0.5);
+
+        assert_eq!(heater.state(), State::Fault(Fault::BadSensor));
     }
 }
