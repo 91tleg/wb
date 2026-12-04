@@ -226,55 +226,77 @@ mod tests {
     }
 
     #[test]
-    fn check_accepts_good_input() {
+    fn pwr_001_check_accepts_good_input() {
         assert_eq!(check(&input(12.0, COLD)), None);
         assert_eq!(check(&input(10.8, COLD)), None);
         assert_eq!(check(&input(16.5, COLD)), None);
     }
 
     #[test]
-    fn check_rejects_bad_battery() {
+    fn pwr_001_check_rejects_bad_battery() {
         for volts in [10.7, 16.6, f32::NAN] {
             assert_eq!(check(&input(volts, COLD)), Some(Fault::Battery));
         }
     }
 
     #[test]
-    fn check_rejects_bad_sensor() {
+    fn htr_011_check_rejects_bad_sensor() {
         for ri in [0.0, -1.0, f32::NAN, f32::INFINITY] {
             assert_eq!(check(&input(12.0, ri)), Some(Fault::BadSensor));
         }
     }
 
     #[test]
-    fn battery_fault_has_priority() {
+    fn htr_011_battery_fault_has_priority() {
         assert_eq!(check(&input(8.0, 0.0)), Some(Fault::Battery));
     }
 
     #[test]
-    fn starts_off() {
+    fn gen_001_starts_off() {
         assert_eq!(Heater::new().state(), State::Off);
     }
 
     #[test]
-    fn follows_warm_up_example() {
+    fn htr_001_enable_starts_condensation() {
         let mut heater = Heater::new();
 
         assert_close(run(&mut heater, 1), 1.5);
         assert_eq!(heater.state(), State::Condensation);
+    }
 
-        assert_close(run(&mut heater, 4), 1.5);
+    #[test]
+    fn htr_002_condensation_lasts_five_seconds() {
+        let mut heater = Heater::new();
+
+        assert_close(run(&mut heater, 5), 1.5);
         assert_eq!(heater.state(), State::Condensation);
 
         assert_close(run(&mut heater, 1), 8.5);
         assert_eq!(heater.state(), State::Ramp);
+    }
 
+    #[test]
+    fn htr_003_ramp_rises_from_8_5_volts() {
+        let mut heater = Heater::new();
+
+        assert_close(run(&mut heater, 6), 8.5);
         assert_close(run(&mut heater, 1), 8.9);
+        assert_close(run(&mut heater, 1), 9.3);
+    }
 
-        assert_close(run(&mut heater, 11), 13.0);
-        assert_eq!(heater.state(), State::Ramp);
+    #[test]
+    fn htr_004_ramp_is_capped_at_13_volts() {
+        let mut heater = ramping();
 
-        run(&mut heater, 17);
+        assert_close(run(&mut heater, 12), 13.0);
+        assert_close(run(&mut heater, 10), 13.0);
+    }
+
+    #[test]
+    fn htr_006_ramp_times_out_after_30_seconds() {
+        let mut heater = ramping();
+
+        run(&mut heater, 29);
         assert_eq!(heater.state(), State::Ramp);
 
         assert_close(run(&mut heater, 1), 0.0);
@@ -282,7 +304,7 @@ mod tests {
     }
 
     #[test]
-    fn hot_sensor_enters_closed_loop() {
+    fn htr_005_hot_sensor_enters_closed_loop() {
         let mut heater = Heater::new();
         run(&mut heater, 6);
 
@@ -296,7 +318,7 @@ mod tests {
     }
 
     #[test]
-    fn only_one_transition_per_call() {
+    fn htr_015_only_one_transition_per_call() {
         let mut heater = Heater::new();
 
         heater.update(input(12.0, HOT), 100.0);
@@ -307,7 +329,7 @@ mod tests {
     }
 
     #[test]
-    fn fault_turns_heater_off() {
+    fn pwr_002_fault_turns_heater_off() {
         let mut heater = Heater::new();
         run(&mut heater, 6);
 
@@ -316,7 +338,7 @@ mod tests {
     }
 
     #[test]
-    fn fault_stays_latched() {
+    fn gen_002_fault_stays_latched() {
         let mut heater = Heater::new();
         heater.update(input(12.0, 0.0), 1.0);
 
@@ -328,7 +350,7 @@ mod tests {
     }
 
     #[test]
-    fn disable_clears_fault() {
+    fn gen_003_disable_clears_fault() {
         let mut heater = Heater::new();
         heater.update(input(8.0, COLD), 1.0);
 
@@ -340,7 +362,7 @@ mod tests {
     }
 
     #[test]
-    fn disable_restarts_timers() {
+    fn gen_003_disable_restarts_timers() {
         let mut heater = Heater::new();
         run(&mut heater, 4);
         heater.update(disabled(), 1.0);
@@ -353,7 +375,7 @@ mod tests {
     }
 
     #[test]
-    fn closed_loop_corrects_toward_target() {
+    fn htr_007_closed_loop_corrects_toward_target() {
         for (ri, expected) in [(350.0, 9.0), (250.0, 6.0)] {
             let mut heater = Heater::new();
             run(&mut heater, 6);
@@ -364,7 +386,7 @@ mod tests {
     }
 
     #[test]
-    fn duty_scales_with_voltage_squared() {
+    fn htr_012_duty_scales_with_voltage_squared() {
         assert_close(duty(6.0, 12.0), 0.25);
     }
 
@@ -385,7 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn lost_heat_trips_after_five_seconds() {
+    fn htr_010_lost_heat_trips_after_five_seconds() {
         let mut heater = closed_loop();
 
         feed(&mut heater, 500.0, 4, 1.0);
@@ -396,7 +418,7 @@ mod tests {
     }
 
     #[test]
-    fn lost_heat_timer_restarts_on_recovery() {
+    fn htr_010_lost_heat_timer_restarts_on_recovery() {
         let mut heater = closed_loop();
 
         feed(&mut heater, 500.0, 4, 1.0);
@@ -407,7 +429,7 @@ mod tests {
     }
 
     #[test]
-    fn overheat_trips_after_one_second() {
+    fn htr_009_overheat_trips_after_one_second() {
         let mut heater = closed_loop();
 
         feed(&mut heater, 150.0, 1, 0.5);
@@ -418,7 +440,7 @@ mod tests {
     }
 
     #[test]
-    fn overheat_timer_restarts_on_recovery() {
+    fn htr_009_overheat_timer_restarts_on_recovery() {
         let mut heater = closed_loop();
 
         feed(&mut heater, 150.0, 1, 0.5);
@@ -429,7 +451,7 @@ mod tests {
     }
 
     #[test]
-    fn protection_timers_restart_on_reentry() {
+    fn htr_010_protection_timers_restart_on_reentry() {
         let mut heater = closed_loop();
         feed(&mut heater, 500.0, 4, 1.0);
         heater.update(disabled(), 1.0);
@@ -442,7 +464,7 @@ mod tests {
     }
 
     #[test]
-    fn infinite_ri_is_a_sensor_fault() {
+    fn htr_011_infinite_ri_is_a_sensor_fault() {
         let mut heater = closed_loop();
 
         feed(&mut heater, f32::INFINITY, 1, 0.5);
@@ -458,7 +480,7 @@ mod tests {
     }
 
     #[test]
-    fn short_battery_dip_turns_output_off_without_fault() {
+    fn pwr_001_short_battery_dip_turns_output_off_without_fault() {
         let mut heater = ramping();
 
         assert_close(heater.update(input(8.0, COLD), 0.25), 0.0);
@@ -466,7 +488,7 @@ mod tests {
     }
 
     #[test]
-    fn lasting_battery_dip_faults() {
+    fn pwr_002_lasting_battery_dip_faults() {
         let mut heater = ramping();
 
         heater.update(input(8.0, COLD), 0.25);
@@ -476,7 +498,7 @@ mod tests {
     }
 
     #[test]
-    fn battery_timer_restarts_on_recovery() {
+    fn pwr_002_battery_timer_restarts_on_recovery() {
         let mut heater = ramping();
 
         heater.update(input(8.0, COLD), 0.25);
@@ -487,7 +509,7 @@ mod tests {
     }
 
     #[test]
-    fn disable_restarts_battery_timer() {
+    fn pwr_002_disable_restarts_battery_timer() {
         let mut heater = ramping();
 
         heater.update(input(8.0, COLD), 0.25);
@@ -498,11 +520,77 @@ mod tests {
     }
 
     #[test]
-    fn battery_dip_pauses_state_timers() {
+    fn pwr_003_battery_dip_pauses_state_timers() {
         let mut heater = ramping();
 
         heater.update(input(8.0, COLD), 0.25);
 
         assert_close(heater.update(input(12.0, COLD), 0.25), 8.6);
+    }
+
+    #[test]
+    fn htr_008_closed_loop_voltage_is_limited() {
+        for (ri, expected) in [(1000.0, 11.5), (1.0, 3.5)] {
+            let mut heater = closed_loop();
+
+            assert_close(feed(&mut heater, ri, 1, 0.001), expected);
+        }
+    }
+
+    #[test]
+    fn htr_009_no_overheat_at_200_ohms() {
+        let mut heater = closed_loop();
+
+        feed(&mut heater, 200.0, 10, 0.5);
+
+        assert_eq!(heater.state(), State::ClosedLoop);
+    }
+
+    #[test]
+    fn htr_010_no_lost_heat_at_450_ohms() {
+        let mut heater = closed_loop();
+
+        feed(&mut heater, 450.0, 10, 1.0);
+
+        assert_eq!(heater.state(), State::ClosedLoop);
+    }
+
+    #[test]
+    fn htr_012_duty_is_limited_to_one() {
+        assert_eq!(duty(13.0, 12.0), 1.0);
+    }
+
+    #[test]
+    fn htr_013_invalid_voltage_gives_zero_duty() {
+        for volts in [0.0, -1.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(duty(volts, 12.0), 0.0);
+            assert_eq!(duty(6.0, volts), 0.0);
+        }
+    }
+
+    #[test]
+    fn gen_002_every_fault_stays_latched() {
+        let mut timeout = ramping();
+        run(&mut timeout, 30);
+
+        let mut overheat = closed_loop();
+        feed(&mut overheat, 150.0, 1, 1.0);
+
+        let mut lost_heat = closed_loop();
+        feed(&mut lost_heat, 500.0, 5, 1.0);
+
+        let mut battery = ramping();
+        battery.update(input(8.0, COLD), 0.5);
+
+        for (mut heater, fault) in [
+            (timeout, Fault::Timeout),
+            (overheat, Fault::Overheat),
+            (lost_heat, Fault::LostHeat),
+            (battery, Fault::Battery),
+        ] {
+            assert_eq!(heater.state(), State::Fault(fault));
+            assert_close(heater.update(input(12.0, HOT), 1.0), 0.0);
+            assert_eq!(heater.state(), State::Fault(fault));
+        }
     }
 }

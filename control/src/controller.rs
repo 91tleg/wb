@@ -108,7 +108,7 @@ mod tests {
     }
 
     #[test]
-    fn disabled_turns_everything_off() {
+    fn gen_001_disabled_turns_everything_off() {
         let commands = Controller::new().update(
             Readings {
                 enable: false,
@@ -122,7 +122,7 @@ mod tests {
     }
 
     #[test]
-    fn first_enabled_call_starts_condensation() {
+    fn htr_001_first_enabled_call_starts_condensation() {
         let commands = Controller::new().update(readings(12.0, COLD), 1.0);
 
         assert_eq!(commands.state, State::Condensation);
@@ -132,14 +132,14 @@ mod tests {
     }
 
     #[test]
-    fn closed_loop_sets_heater_duty() {
+    fn htr_012_closed_loop_sets_heater_duty() {
         let commands = closed_loop().update(readings(12.0, HOT), 0.001);
 
         assert_close(commands.heater_duty, 0.390625);
     }
 
     #[test]
-    fn closed_loop_reports_lambda() {
+    fn pmp_004_closed_loop_reports_lambda() {
         let commands = settle(&mut closed_loop(), 0.5);
 
         assert_close(commands.pump_ma, 0.5);
@@ -147,7 +147,7 @@ mod tests {
     }
 
     #[test]
-    fn battery_dip_turns_outputs_off_but_keeps_state() {
+    fn pwr_001_battery_dip_turns_outputs_off_but_keeps_state() {
         let mut controller = closed_loop();
         settle(&mut controller, 0.5);
 
@@ -158,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn lasting_battery_dip_reports_fault() {
+    fn gen_006_lasting_battery_dip_reports_fault() {
         let commands = closed_loop().update(readings(8.0, HOT), 1.0);
 
         assert_eq!(commands.state, State::Fault(Fault::Battery));
@@ -166,13 +166,30 @@ mod tests {
     }
 
     #[test]
-    fn sensor_fault_turns_everything_off() {
+    fn htr_011_sensor_fault_turns_everything_off() {
         let mut controller = closed_loop();
         settle(&mut controller, 0.5);
 
         let commands = controller.update(readings(12.0, f32::INFINITY), 0.001);
 
         assert_eq!(commands.state, State::Fault(Fault::BadSensor));
+        assert_outputs_off(&commands);
+    }
+
+    #[test]
+    fn gen_001_disabling_in_closed_loop_turns_everything_off() {
+        let mut controller = closed_loop();
+        settle(&mut controller, 0.5);
+
+        let commands = controller.update(
+            Readings {
+                enable: false,
+                ..readings(12.0, HOT)
+            },
+            0.001,
+        );
+
+        assert_eq!(commands.state, State::Off);
         assert_outputs_off(&commands);
     }
 }

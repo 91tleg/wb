@@ -91,7 +91,7 @@ mod tests {
     }
 
     #[test]
-    fn settles_on_needed_current_and_reports_lambda() {
+    fn pmp_004_settles_on_needed_current_and_reports_lambda() {
         for (needed_ma, lambda) in [(0.5, 1.304), (-0.8, 0.822), (0.0, 1.003)] {
             let output = settle(&mut Pump::new(), needed_ma);
 
@@ -101,7 +101,7 @@ mod tests {
     }
 
     #[test]
-    fn saturates_without_reporting_lambda() {
+    fn pmp_003_saturates_without_reporting_lambda() {
         for (needed_ma, limit) in [(3.0, PUMP_MAX_MA), (-3.0, PUMP_MIN_MA)] {
             let output = settle(&mut Pump::new(), needed_ma);
 
@@ -111,7 +111,7 @@ mod tests {
     }
 
     #[test]
-    fn lambda_waits_for_settle_time() {
+    fn lam_001_lambda_waits_for_settle_time() {
         let mut pump = Pump::new();
 
         let first = pump.update(State::ClosedLoop, 0.45, 0.05);
@@ -122,7 +122,7 @@ mod tests {
     }
 
     #[test]
-    fn leaving_window_restarts_settle_time() {
+    fn lam_001_leaving_window_restarts_settle_time() {
         let mut pump = Pump::new();
 
         pump.update(State::ClosedLoop, 0.45, 0.05);
@@ -133,14 +133,14 @@ mod tests {
     }
 
     #[test]
-    fn off_unless_heater_is_in_closed_loop() {
+    fn pmp_001_off_unless_heater_is_in_closed_loop() {
         for state in [State::Off, State::Condensation, State::Ramp] {
             assert_off(Pump::new().update(state, 0.3, DT_SECS));
         }
     }
 
     #[test]
-    fn leaving_closed_loop_resets_controller() {
+    fn pmp_001_leaving_closed_loop_resets_controller() {
         let mut pump = Pump::new();
         settle(&mut pump, 0.5);
 
@@ -151,12 +151,21 @@ mod tests {
     }
 
     #[test]
-    fn invalid_voltage_turns_pump_off() {
+    fn pmp_002_invalid_voltage_turns_pump_off() {
         for volts in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             let mut pump = Pump::new();
             settle(&mut pump, 0.5);
 
             assert_off(pump.update(State::ClosedLoop, volts, DT_SECS));
+        }
+    }
+
+    #[test]
+    fn lam_001_settle_window_is_20_millivolts() {
+        for (volts, settled) in [(0.431, true), (0.469, true), (0.429, false), (0.471, false)] {
+            let output = Pump::new().update(State::ClosedLoop, volts, SETTLE_SECS);
+
+            assert_eq!(output.lambda.is_some(), settled, "{volts} V");
         }
     }
 }

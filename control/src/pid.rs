@@ -47,28 +47,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn proportional_output() {
+    fn pid_001_proportional_output() {
         let mut p = Pid::new(3.0, 0.0, 0.0, -100.0, 100.0);
         let output = p.update(10.0, 8.0, 0.1);
         assert_eq!(output, 6.0);
     }
 
     #[test]
-    fn clamps_high() {
+    fn pid_002_clamps_high() {
         let mut p = Pid::new(3.0, 0.0, 0.0, 0.0, 1.0);
         let output = p.update(10.0, 0.0, 0.1);
         assert_eq!(output, 1.0);
     }
 
     #[test]
-    fn clamps_low() {
+    fn pid_002_clamps_low() {
         let mut p = Pid::new(3.0, 0.0, 0.0, 0.0, 1.0);
         let output = p.update(0.0, 10.0, 0.1);
         assert_eq!(output, 0.0);
     }
 
     #[test]
-    fn integral_accumulates() {
+    fn pid_003_integral_accumulates() {
         let mut p = Pid::new(0.0, 2.0, 0.0, -100.0, 100.0);
         assert_eq!(p.update(1.0, 0.0, 0.5), 1.0);
         assert_eq!(p.update(1.0, 0.0, 0.5), 2.0);
@@ -76,7 +76,7 @@ mod tests {
     }
 
     #[test]
-    fn integral_recovers_after_saturation() {
+    fn pid_004_integral_recovers_after_saturation() {
         let mut p = Pid::new(0.0, 2.0, 0.0, 0.0, 1.0);
         for _ in 0..100 {
             p.update(1.0, 0.0, 0.5);
@@ -88,14 +88,14 @@ mod tests {
     }
 
     #[test]
-    fn d_opposes_rising_measurement() {
+    fn pid_005_d_opposes_rising_measurement() {
         let mut p = Pid::new(0.0, 0.0, 1.0, -100.0, 100.0);
         assert_eq!(p.update(0.0, 0.0, 0.5), 0.0);
         assert_eq!(p.update(0.0, 2.0, 0.5), -4.0);
     }
 
     #[test]
-    fn d_ignores_setpoint_jump() {
+    fn pid_005_d_ignores_setpoint_jump() {
         let mut p = Pid::new(0.0, 0.0, 1.0, -100.0, 100.0);
         assert_eq!(p.update(0.0, 5.0, 0.5), 0.0);
         assert_eq!(p.update(50.0, 5.0, 0.5), 0.0);
