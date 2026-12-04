@@ -17,4 +17,5 @@ async fn main(spawner: Spawner) {
     spawner.spawn(
         tasks::controller::run(board.heater_pwm, board.heater_adc, board.heater_sense).unwrap(),
     );
+    spawner.spawn(tasks::can::run(board.can).unwrap());
 }

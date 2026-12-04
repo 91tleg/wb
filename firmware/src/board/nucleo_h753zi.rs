@@ -1,27 +1,44 @@
 use embassy_stm32::adc::Adc;
+use embassy_stm32::bind_interrupts;
+use embassy_stm32::can::{self, CanConfigurator};
 use embassy_stm32::gpio::OutputType;
-use embassy_stm32::peripherals::{ADC1, PA3, TIM3};
-use embassy_stm32::rcc::mux::Adcsel;
-use embassy_stm32::time::khz;
+use embassy_stm32::peripherals::{ADC1, FDCAN1, PA3, TIM3};
+use embassy_stm32::rcc::mux::{Adcsel, Fdcansel};
+use embassy_stm32::rcc::{Hse, HseMode};
+use embassy_stm32::time::{khz, mhz};
 use embassy_stm32::timer::simple_pwm::{PwmPin, SimplePwm};
 use embassy_stm32::{Config, Peri};
+
+bind_interrupts!(struct Irqs {
+    FDCAN1_IT0 => can::IT0InterruptHandler<FDCAN1>;
+    FDCAN1_IT1 => can::IT1InterruptHandler<FDCAN1>;
+});
 
 pub type HeaterPwm = SimplePwm<'static, TIM3>;
 pub type HeaterAdc = Adc<'static, ADC1>;
 pub type HeaterSensePin = Peri<'static, PA3>;
+pub type CanBus = CanConfigurator<'static>;
 
 pub struct Board {
     pub heater_pwm: HeaterPwm,
     pub heater_adc: HeaterAdc,
     pub heater_sense: HeaterSensePin,
+    pub can: CanBus,
 }
 
 impl Board {
     pub fn init() -> Self {
         let mut config = Config::default();
         config.rcc.mux.adcsel = Adcsel::PER;
+        config.rcc.hse = Some(Hse {
+            freq: mhz(8),
+            mode: HseMode::Bypass,
+        });
+        config.rcc.mux.fdcansel = Fdcansel::HSE;
         let p = embassy_stm32::init(config);
 
+        let mut can = CanConfigurator::new(p.FDCAN1, p.PD0, p.PD1, Irqs);
+        can.set_bitrate(500_000);
         let pin = PwmPin::new(p.PA6, OutputType::PushPull);
         let heater_pwm = SimplePwm::new(
             p.TIM3,
@@ -39,6 +56,7 @@ impl Board {
             heater_pwm,
             heater_adc,
             heater_sense: p.PA3,
+            can,
         }
     }
 }
