@@ -18,6 +18,7 @@ const OVERHEAT_RI_OHMS: f32 = 200.0;
 const OVERHEAT_SECS: f32 = 1.0;
 const LOST_HEAT_RI_OHMS: f32 = 450.0;
 const LOST_HEAT_SECS: f32 = 5.0;
+const BATTERY_BAD_SECS: f32 = 0.5;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Fault {
@@ -76,6 +77,7 @@ pub struct Heater {
     elapsed: f32,
     overheat_secs: f32,
     lost_heat_secs: f32,
+    battery_bad_secs: f32,
     pid: Pid,
 }
 
@@ -86,6 +88,7 @@ impl Heater {
             elapsed: 0.0,
             overheat_secs: 0.0,
             lost_heat_secs: 0.0,
+            battery_bad_secs: 0.0,
             pid: Pid::new(KP, KI, KD, -MAX_CORRECTION_VOLTS, MAX_CORRECTION_VOLTS),
         }
     }
@@ -97,6 +100,7 @@ impl Heater {
     pub fn update(&mut self, input: Input, dt: f32) -> f32 {
         if !input.enable {
             self.state = State::Off;
+            self.battery_bad_secs = 0.0;
             return 0.0;
         }
 
@@ -104,9 +108,19 @@ impl Heater {
             return 0.0;
         }
 
-        if let Some(fault) = check(&input) {
-            self.state = State::Fault(fault);
-            return 0.0;
+        match check(&input) {
+            Some(Fault::Battery) => {
+                self.battery_bad_secs += dt;
+                if self.battery_bad_secs >= BATTERY_BAD_SECS {
+                    self.state = State::Fault(Fault::Battery);
+                }
+                return 0.0;
+            }
+            Some(fault) => {
+                self.state = State::Fault(fault);
+                return 0.0;
+            }
+            None => self.battery_bad_secs = 0.0,
         }
 
         match self.state {
@@ -430,5 +444,61 @@ mod tests {
         feed(&mut heater, f32::INFINITY, 1, 0.5);
 
         assert_eq!(heater.state(), State::Fault(Fault::BadSensor));
+    }
+
+    fn ramping() -> Heater {
+        let mut heater = Heater::new();
+        run(&mut heater, 6);
+        assert_eq!(heater.state(), State::Ramp);
+        heater
+    }
+
+    #[test]
+    fn short_battery_dip_turns_output_off_without_fault() {
+        let mut heater = ramping();
+
+        assert_close(heater.update(input(8.0, COLD), 0.25), 0.0);
+        assert_eq!(heater.state(), State::Ramp);
+    }
+
+    #[test]
+    fn lasting_battery_dip_faults() {
+        let mut heater = ramping();
+
+        heater.update(input(8.0, COLD), 0.25);
+        heater.update(input(8.0, COLD), 0.25);
+
+        assert_eq!(heater.state(), State::Fault(Fault::Battery));
+    }
+
+    #[test]
+    fn battery_timer_restarts_on_recovery() {
+        let mut heater = ramping();
+
+        heater.update(input(8.0, COLD), 0.25);
+        heater.update(input(12.0, COLD), 0.25);
+        heater.update(input(8.0, COLD), 0.25);
+
+        assert_eq!(heater.state(), State::Ramp);
+    }
+
+    #[test]
+    fn disable_restarts_battery_timer() {
+        let mut heater = ramping();
+
+        heater.update(input(8.0, COLD), 0.25);
+        heater.update(disabled(), 0.25);
+        heater.update(input(8.0, COLD), 0.25);
+
+        assert_eq!(heater.state(), State::Off);
+    }
+
+    #[test]
+    fn battery_dip_pauses_state_timers() {
+        let mut heater = ramping();
+
+        heater.update(input(8.0, COLD), 0.25);
+
+        assert_close(heater.update(input(12.0, COLD), 0.25), 8.6);
     }
 }
