@@ -56,6 +56,12 @@ impl Pump {
     }
 }
 
+impl Default for Pump {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

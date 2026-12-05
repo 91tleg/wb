@@ -43,3 +43,9 @@ impl Sensor {
         self.nernst_volts
     }
 }
+
+impl Default for Sensor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
