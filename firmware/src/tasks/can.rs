@@ -25,9 +25,7 @@ pub async fn run(can: CanBus) {
             data = latest;
         }
 
-        let Ok(frame) = Frame::new_extended(ID, &data) else {
-            continue;
-        };
+        let frame = Frame::new_extended(ID, &data).expect("valid id and length");
         can.write(&frame).await;
 
         match can.read().await {
