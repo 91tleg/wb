@@ -15,6 +15,7 @@ The software heats a Bosch LSU 4.9 sensor, drives its pump cell and reports lamb
 | Ref | Document |
 | --- | --- |
 | R1 | [Bosch LSU 4.9 datasheet](https://www.bosch-motorsport.com/content/downloads/Raceparts/Resources/pdf/Data%20Sheet_69034379_Lambda_Sensor_LSU_4.9.pdf) |
+| R2 | [AEM 30-0300 X-Series UEGO gauge manual](https://documents.aemelectronics.com/techlibrary_30-0300_x-series_wideband_uego_afr_sensor_gauge.pdf#page=11), 10-0300 |
 
 ### 1.4 Terms
 
@@ -113,7 +114,22 @@ Off -> Condensation -> Ramp -> Closed loop. Any of the last three can end in Fau
 | LAM-002 | The software shall derive lambda from pump current using the table in R1, with linear interpolation between points | SR-4 | T: unit, R |
 | LAM-003 | Lambda shall not be available for a pump current outside the table | SR-4 | T: unit |
 
-### 5.6 Tolerances
+### 5.6 CAN status
+
+| ID | Requirement | Trace | Verify |
+| --- | --- | --- | --- |
+| CAN-001 | The status frame shall use extended identifier 0x180 plus the unit number minus 1, for unit numbers 1 to 16 | SR-5 | T: unit |
+| CAN-002 | The status frame shall have 8 data bytes in the layout of R2 and be sent every 10 ms at 500 kbit/s | SR-5 | T: HIL |
+| CAN-003 | Bytes 0 and 1 shall carry lambda × 10000 as a big-endian unsigned integer, limited to 65535 | SR-5 | T: unit |
+| CAN-004 | Byte 4 shall carry battery voltage in 0.1 V steps as an unsigned integer, limited to 0 to 255 | SR-5 | T: unit |
+| CAN-005 | Byte 6 bit 7 shall be set only while lambda is available, and bytes 0 and 1 shall be 0 otherwise | SR-5 | T: unit |
+| CAN-006 | Byte 7 bit 6 shall be set only while in the Fault phase | SR-5 | T: unit |
+| CAN-007 | Reserved bytes and bits, and the free-air calibration bit (byte 6 bit 5), shall be 0 | SR-5 | T: unit |
+| CAN-008 | Scaled values shall be rounded to the nearest integer | SR-5 | T: unit |
+| CAN-009 | Bytes 2 and 3 shall carry oxygen percentage in 0.001 % steps as a big-endian signed integer, equal to 20.95 × (1 - 1 / lambda) for lambda above 1 and 0 otherwise | SR-5 | T: unit |
+| CAN-010 | Byte 6 bit 1 (Bosch LSU 4.9 detected) shall be set | SR-5 | T: unit |
+
+### 5.7 Tolerances
 
 Times have a tolerance of ±1 %.
 
@@ -137,5 +153,5 @@ Times have a tolerance of ±1 %.
 | SR-2 | GEN-002, GEN-004, HTR-006, HTR-009 to HTR-011, HTR-013, PWR-001, PWR-002, PMP-001, PMP-002 |
 | SR-3 | PMP-001 to PMP-004 |
 | SR-4 | LAM-001 to LAM-003 |
-| SR-5 | GEN-001, GEN-006 |
+| SR-5 | GEN-001, GEN-006, CAN-001 to CAN-010 |
 | None (derived) | GEN-003, GEN-005, HTR-015, PWR-003 |
