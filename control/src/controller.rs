@@ -1,4 +1,4 @@
-use crate::heater::{self, Heater, Input, State};
+use crate::heater::{self, Fault, Heater, Input, State};
 use crate::pump::Pump;
 
 pub struct Readings {
@@ -25,6 +25,13 @@ impl Controller {
         Self {
             heater: Heater::new(),
             pump: Pump::new(),
+        }
+    }
+
+    pub fn after_watchdog_reset() -> Self {
+        Self {
+            heater: Heater::with_fault(Fault::Watchdog),
+            ..Self::new()
         }
     }
 
@@ -55,7 +62,6 @@ impl Controller {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::heater::Fault;
 
     const COLD: f32 = 1000.0;
     const HOT: f32 = 300.0;
@@ -190,6 +196,14 @@ mod tests {
         );
 
         assert_eq!(commands.state, State::Off);
+        assert_outputs_off(&commands);
+    }
+
+    #[test]
+    fn gen_007_after_watchdog_reset_keeps_outputs_off() {
+        let commands = Controller::after_watchdog_reset().update(readings(12.0, HOT), 1.0);
+
+        assert_eq!(commands.state, State::Fault(Fault::Watchdog));
         assert_outputs_off(&commands);
     }
 }

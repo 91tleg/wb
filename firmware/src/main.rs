@@ -20,6 +20,7 @@ async fn main(spawner: Spawner) {
             board.heater_adc,
             board.heater_sense,
             board.wdt,
+            board.watchdog_reset,
         )
         .unwrap(),
     );

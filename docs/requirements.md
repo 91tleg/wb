@@ -68,6 +68,7 @@ Off -> Condensation -> Ramp -> Closed loop. Any of the last three can end in Fau
 | GEN-004 | If the software stops running or fails, the heater and pump shall turn off | SR-2 | T: HIL, A |
 | GEN-005 | The software shall update its outputs every 1 ms | Derived | T: HIL, A |
 | GEN-006 | The software shall report its operating phase and the cause of any fault | SR-5 | T: unit, HIL |
+| GEN-007 | After a watchdog reset, the software shall start in the Fault phase and stay there until disabled | SR-2 | T: unit, HIL |
 
 ### 5.2 Heater
 
@@ -150,7 +151,7 @@ Times have a tolerance of ±1 %.
 | System requirement | Software requirements |
 | --- | --- |
 | SR-1 | HTR-001 to HTR-005, HTR-007, HTR-008, HTR-012, HTR-014 |
-| SR-2 | GEN-002, GEN-004, HTR-006, HTR-009 to HTR-011, HTR-013, PWR-001, PWR-002, PMP-001, PMP-002 |
+| SR-2 | GEN-002, GEN-004, GEN-007, HTR-006, HTR-009 to HTR-011, HTR-013, PWR-001, PWR-002, PMP-001, PMP-002 |
 | SR-3 | PMP-001 to PMP-004 |
 | SR-4 | LAM-001 to LAM-003 |
 | SR-5 | GEN-001, GEN-006, CAN-001 to CAN-010 |

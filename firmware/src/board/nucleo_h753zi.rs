@@ -26,6 +26,7 @@ pub struct Board {
     pub heater_sense: HeaterSensePin,
     pub can: CanBus,
     pub wdt: Watchdog,
+    pub watchdog_reset: bool,
 }
 
 impl Board {
@@ -38,6 +39,9 @@ impl Board {
         });
         config.rcc.mux.fdcansel = Fdcansel::HSE;
         let p = embassy_stm32::init(config);
+
+        let watchdog_reset = embassy_stm32::pac::RCC.rsr().read().iwdg1rstf();
+        embassy_stm32::pac::RCC.rsr().modify(|w| w.set_rmvf(true));
 
         let wdt = IndependentWatchdog::new(p.IWDG1, 10_000);
         let mut can = CanConfigurator::new(p.FDCAN1, p.PD0, p.PD1, Irqs);
@@ -61,6 +65,7 @@ impl Board {
             heater_sense: p.PA3,
             can,
             wdt,
+            watchdog_reset,
         }
     }
 }

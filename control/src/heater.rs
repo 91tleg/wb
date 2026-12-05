@@ -27,6 +27,7 @@ pub enum Fault {
     Timeout,
     Overheat,
     LostHeat,
+    Watchdog,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -94,6 +95,13 @@ impl Heater {
             lost_heat_secs: 0.0,
             battery_bad_secs: 0.0,
             pid: Pid::new(KP, KI, KD, -MAX_CORRECTION_VOLTS, MAX_CORRECTION_VOLTS),
+        }
+    }
+
+    pub(crate) fn with_fault(fault: Fault) -> Self {
+        Self {
+            state: State::Fault(fault),
+            ..Self::new()
         }
     }
 
@@ -592,5 +600,28 @@ mod tests {
             assert_close(heater.update(input(12.0, HOT), 1.0), 0.0);
             assert_eq!(heater.state(), State::Fault(fault));
         }
+    }
+
+    #[test]
+    fn gen_007_starts_in_watchdog_fault() {
+        let heater = Heater::with_fault(Fault::Watchdog);
+        assert_eq!(heater.state(), State::Fault(Fault::Watchdog));
+    }
+
+    #[test]
+    fn gen_007_stays_off_while_enabled() {
+        let mut heater = Heater::with_fault(Fault::Watchdog);
+
+        assert_close(heater.update(input(12.0, COLD), 1.0), 0.0);
+        assert_eq!(heater.state(), State::Fault(Fault::Watchdog));
+    }
+
+    #[test]
+    fn gen_007_disable_clears_watchdog_fault() {
+        let mut heater = Heater::with_fault(Fault::Watchdog);
+
+        heater.update(disabled(), 1.0);
+
+        assert_eq!(heater.state(), State::Off);
     }
 }

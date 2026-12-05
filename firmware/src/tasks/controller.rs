@@ -11,8 +11,18 @@ const TICKS_PER_LOG: u32 = 1000;
 const BATTERY_VOLTS: f32 = 12.0;
 
 #[embassy_executor::task]
-pub async fn run(mut pwm: HeaterPwm, _adc: HeaterAdc, _sense: HeaterSensePin, mut wdt: Watchdog) {
-    let mut controller = Controller::new();
+pub async fn run(
+    mut pwm: HeaterPwm,
+    _adc: HeaterAdc,
+    _sense: HeaterSensePin,
+    mut wdt: Watchdog,
+    watchdog_reset: bool,
+) {
+    let mut controller = if watchdog_reset {
+        Controller::after_watchdog_reset()
+    } else {
+        Controller::new()
+    };
     let mut ticker = Ticker::every(Duration::from_millis(PERIOD_MS));
     let mut ticks: u32 = 0;
 
